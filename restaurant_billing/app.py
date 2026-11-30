@@ -11,6 +11,7 @@ import os
 import re
 import sqlite3
 import socket
+import subprocess
 import sys
 import zipfile
 from threading import Event, RLock, Thread
@@ -205,9 +206,27 @@ class Api:
         return {"ok": True}
 
     def list_printers(self):
-        """Return installed Windows printers and the current system default."""
+        """Return printers installed on the current desktop platform."""
+        if sys.platform == "darwin":
+            try:
+                printers_result = subprocess.run(
+                    ["/usr/bin/lpstat", "-p"], capture_output=True, text=True, timeout=8)
+                printers = []
+                for line in printers_result.stdout.splitlines():
+                    if line.startswith("printer ") and " is " in line:
+                        printers.append(line[len("printer "):].split(" is ", 1)[0])
+                default_result = subprocess.run(
+                    ["/usr/bin/lpstat", "-d"], capture_output=True, text=True, timeout=8)
+                default_line = default_result.stdout.strip()
+                default = default_line.split(":", 1)[1].strip() if ":" in default_line else ""
+                preferred = next((name for name in printers
+                                  if "billquick" in name.lower() or "helet" in name.lower()), default)
+                return {"ok": True, "printers": printers, "default": default, "preferred": preferred}
+            except (OSError, subprocess.SubprocessError) as error:
+                return {"ok": False, "printers": [], "default": "",
+                        "error": f"Could not list macOS printers: {error}"}
         if sys.platform != "win32":
-            return {"ok": False, "printers": [], "default": "", "error": "Printer selection is available in the Windows billing app."}
+            return {"ok": False, "printers": [], "default": "", "error": "Printer selection is available in the desktop app."}
         try:
             from System.Drawing.Printing import PrinterSettings
             printers = [str(name) for name in PrinterSettings.InstalledPrinters]
@@ -218,14 +237,22 @@ class Api:
             return {"ok": False, "printers": [], "default": "", "error": f"Could not list installed printers: {error}"}
 
     def print_receipt(self, requested_printer=""):
-        """Print the prepared receipt silently to the selected installed printer."""
+        """Print the prepared receipt using the platform's native print support."""
+        requested_printer = str(requested_printer or "").strip()
+        if sys.platform == "darwin":
+            if not webview.windows:
+                return {"ok": False, "error": "The billing window is not ready for printing."}
+            available = self.list_printers()
+            if requested_printer and available.get("ok") and requested_printer not in available["printers"]:
+                return {"ok": False, "error": "That printer is no longer installed. Choose an available printer in Admin mode."}
+            return {"ok": True, "printer": requested_printer or available.get("default") or "Choose a printer",
+                    "native_dialog": True}
         if sys.platform != "win32":
-            return {"ok": False, "error": "Direct receipt printing is available in the Windows billing app."}
+            return {"ok": False, "error": "Receipt printing is available in the desktop app."}
         if not webview.windows:
             return {"ok": False, "error": "The billing window is not ready for printing."}
 
         window = webview.windows[0]
-        requested_printer = str(requested_printer or "").strip()
         completed = Event()
         result = {}
 

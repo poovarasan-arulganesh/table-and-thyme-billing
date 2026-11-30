@@ -2,8 +2,15 @@ name: Build desktop release
 
 on:
   push:
+    branches: ["main"]
     tags: ["v*.*.*"]
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Release tag to create
+        required: true
+        default: v1.28.0
+        type: string
 
 permissions:
   contents: read
@@ -62,7 +69,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: github.ref_type == 'tag'
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
     needs: [windows, macos]
     runs-on: ubuntu-latest
     permissions:
@@ -74,6 +81,8 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || 'v1.28.0' }}
+          target_commitish: ${{ github.sha }}
           generate_release_notes: true
           fail_on_unmatched_files: true
           files: |

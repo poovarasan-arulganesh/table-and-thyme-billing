@@ -11,7 +11,7 @@ An offline-first restaurant billing app for Windows and macOS. The billing compu
 - The waiter QR and tablet link appear in the desktop app’s Waiter screen. The mobile/tablet Waiter page hides the QR and link.
 - Dine-in and delivery orders, with the dine-in table selector synchronized with Admin mode.
 - Admin receipt designer with a live sample preview. Drag sections to reorder them, use touch-friendly up/down controls, add or remove standard sections, add custom text, adjust logo width and alignment, and edit address, phone, and footer. Saved layout is stored locally and applied to printed receipts.
-- Direct thermal receipt printing to the printer selected in Admin mode without an in-app or Windows print preview. Receipt content is set inside the printer-safe width of the 80 mm roll, aligned to keep every amount printable, with a flush top and 1 mm bottom padding, centered HIGHWAY29 logo/address/phone, split CGST and SGST, and Tamil thank-you footer. The Admin screen lists installed Windows printers and remembers your selection on this device. Receipt printing can show or hide the tax section using the Admin toggle (off by default). In the Windows printer preferences, select the 80 mm receipt roll, zero margins, and enable the cutter if the driver exposes that setting.
+- Direct receipt printing from every order flow. Windows prints to the Admin-selected printer. On macOS, the app lists installed printers and opens the native print dialog so you can choose a printer and print. Receipts use the saved Admin layout and fit an 80 mm roll.
 - The desktop app opens full screen; press F11 to switch to windowed mode, smooth scrolling, and a theme-aware green scrollbar.
 - Admin mode for creating, renaming, and removing categories, dishes, and tables. Menu import/export uses a portable ZIP with menu.json and dish photos in image_source; importing replaces menu categories and dishes while keeping tables and sales history. Dish records include name, price, optional description, and an uploaded photo.
 - Sales reports with a date range or all-time view, completed order count, GST collected, best-selling dishes, and recent orders.
@@ -45,7 +45,7 @@ The standalone app is created under `dist/HIGHWAY29Billing.exe`. Start it on the
 
 Download `HIGHWAY29Billing-macOS-arm64.zip` for Apple Silicon or `HIGHWAY29Billing-macOS-x86_64.zip` for an Intel Mac. Extract the ZIP and move `HIGHWAY29Billing.app` to Applications. The app is ad hoc signed and has no Apple notarization, so macOS may block its first launch.
 
-Direct thermal receipt printing and printer selection require the Windows app. On macOS, billing, waiter orders, menu management, and report exports use the same local SQLite data model.
+On macOS, Admin lists installed CUPS printers. Receipt printing opens the native macOS print dialog so you can choose the printer and print. Select the printer’s 80 mm paper size in that dialog.
 
 ## Data location
 
@@ -56,4 +56,4 @@ The folder contains `restaurant.sqlite3` and uploaded dish photos. Back up this 
 
 ## Release
 
-Push a version tag such as `v1.27.1`. The desktop release workflow builds the Windows executable and both macOS ZIPs, then publishes all three files in the same GitHub release. You can also run the workflow manually on a branch to build downloadable Actions artifacts.
+Push a version tag such as `v1.28.0`. The desktop release workflow builds the Windows executable and both macOS ZIPs, then publishes all three files in the same GitHub release. You can also run the workflow manually on a branch to build downloadable Actions artifacts.
