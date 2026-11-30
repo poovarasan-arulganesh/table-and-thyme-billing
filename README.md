@@ -56,4 +56,4 @@ The folder contains `restaurant.sqlite3` and uploaded dish photos. Back up this 
 
 ## Release
 
-Push a version tag such as `v1.27.0`. The desktop release workflow builds the Windows executable and both macOS ZIPs, then publishes all three files in the same GitHub release. You can also run the workflow manually on a branch to build downloadable Actions artifacts.
+Push a version tag such as `v1.27.1`. The desktop release workflow builds the Windows executable and both macOS ZIPs, then publishes all three files in the same GitHub release. You can also run the workflow manually on a branch to build downloadable Actions artifacts.

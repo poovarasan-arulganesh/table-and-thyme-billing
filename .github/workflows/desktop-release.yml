@@ -48,7 +48,7 @@ jobs:
           python -m PyInstaller --noconfirm --clean --windowed \
             --name HIGHWAY29Billing --osx-bundle-identifier com.highway29.billing \
             --target-arch ${{ matrix.arch }} \
-            --icon restaurant_billing/ui/assets/highway29-icon-512.png \
+            --icon restaurant_billing/ui/assets/highway29.ico \
             --collect-all webview --collect-all flask --collect-all waitress \
             --collect-all qrcode --collect-all PIL --collect-all openpyxl \
             --add-data "restaurant_billing/ui:restaurant_billing/ui" restaurant_billing/app.py
