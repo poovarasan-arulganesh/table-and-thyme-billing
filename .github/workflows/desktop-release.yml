@@ -1,0 +1,82 @@
+name: Build desktop release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install build dependencies
+        run: python -m pip install --upgrade pip && pip install -r requirements.txt
+      - name: Build standalone Windows application
+        run: pyinstaller --noconfirm --clean --onefile --windowed --name HIGHWAY29Billing --icon restaurant_billing/ui/assets/highway29.ico --collect-all webview --collect-all flask --collect-all waitress --collect-all qrcode --collect-all PIL --collect-all openpyxl --add-data "restaurant_billing/ui;restaurant_billing/ui" restaurant_billing/app.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: dist/HIGHWAY29Billing.exe
+          if-no-files-found: error
+
+  macos:
+    strategy:
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: ${{ matrix.arch == 'arm64' && 'arm64' || 'x64' }}
+      - name: Install build dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Build macOS application
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed \
+            --name HIGHWAY29Billing --osx-bundle-identifier com.highway29.billing \
+            --target-arch ${{ matrix.arch }} \
+            --icon restaurant_billing/ui/assets/highway29-icon-512.png \
+            --collect-all webview --collect-all flask --collect-all waitress \
+            --collect-all qrcode --collect-all PIL --collect-all openpyxl \
+            --add-data "restaurant_billing/ui:restaurant_billing/ui" restaurant_billing/app.py
+          test -f dist/HIGHWAY29Billing.app/Contents/Info.plist
+          test -x dist/HIGHWAY29Billing.app/Contents/MacOS/HIGHWAY29Billing
+          ditto -c -k --keepParent dist/HIGHWAY29Billing.app "dist/HIGHWAY29Billing-macOS-${{ matrix.arch }}.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-${{ matrix.arch }}
+          path: dist/HIGHWAY29Billing-macOS-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [windows, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            release/HIGHWAY29Billing.exe
+            release/HIGHWAY29Billing-macOS-arm64.zip
+            release/HIGHWAY29Billing-macOS-x86_64.zip
