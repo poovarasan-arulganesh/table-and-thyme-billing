@@ -24,7 +24,6 @@ from flask import Flask, jsonify, make_response, redirect, request, send_from_di
 from waitress import create_server
 
 APP_NAME = "HIGHWAY29 Billing"
-GST_RATE = 0.05
 
 
 def resource_root() -> Path:
@@ -130,7 +129,7 @@ class Store:
         if end:
             clauses.append("date(created_at)<=date(?)"); args.append(end)
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
-        summary = self.db.execute("SELECT COUNT(*) AS orders, COALESCE(SUM(subtotal),0) AS sales, COALESCE(SUM(gst),0) AS gst FROM orders" + where, args).fetchone()
+        summary = self.db.execute("SELECT COUNT(*) AS orders, COALESCE(SUM(subtotal),0) AS sales FROM orders" + where, args).fetchone()
         item_clauses, item_args = [], []
         if start:
             item_clauses.append("date(o.created_at)>=date(?)"); item_args.append(start)
@@ -138,7 +137,7 @@ class Store:
             item_clauses.append("date(o.created_at)<=date(?)"); item_args.append(end)
         item_where = " WHERE " + " AND ".join(item_clauses) if item_clauses else ""
         sold = self.db.execute("SELECT i.dish_name, SUM(i.quantity) AS quantity, SUM(i.line_total) AS sales FROM order_items i JOIN orders o ON o.id=i.order_id" + item_where + " GROUP BY i.dish_name ORDER BY quantity DESC,sales DESC", item_args).fetchall()
-        recent = self.db.execute("SELECT * FROM orders" + where + " ORDER BY id DESC LIMIT 200", args).fetchall()
+        recent = self.db.execute("SELECT id,created_at,service_type,table_name,subtotal,subtotal AS total FROM orders" + where + " ORDER BY id DESC LIMIT 200", args).fetchall()
         return dict(summary=dict(summary), sold=as_dicts(sold), orders=as_dicts(recent))
 
 
@@ -179,7 +178,7 @@ class Api:
             return {"ok": False, "error": "The receipt design contains an invalid section order."}
         if not isinstance(custom, list) or len(custom) > 20:
             return {"ok": False, "error": "The receipt design can contain up to 20 custom text sections."}
-        allowed = {"logo", "contact", "date", "meta", "items", "subtotal", "tax", "grand", "footer"}
+        allowed = {"logo", "contact", "date", "meta", "items", "subtotal", "grand", "footer"}
         custom_ids = set()
         for block in custom:
             if not isinstance(block, dict) or not isinstance(block.get("id"), str) or not re.fullmatch(r"custom_[a-zA-Z0-9_-]{1,32}", block["id"]):
@@ -392,7 +391,7 @@ class Api:
                         (table["id"], table["name"], waiter_name, now, now))
                     saved_id = cursor.lastrowid
                 self.store.db.executemany(
-                    "INSERT INTO waiter_order_items(waiter_order_id,dish_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,?,?)",
+                    "INSERT INTO waiter_order_items(waiter_order_id,dish_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,0.0,?)",
                     [(saved_id, x["dish_id"], x["name"], x["price"], x["quantity"], x["line_total"]) for x in normalized])
             return {"ok": True, "order_id": saved_id, "table_id": table["id"], "table_name": table["name"],
                     "waiter_name": waiter_name, "items": normalized, "subtotal": round(subtotal, 2)}
@@ -440,7 +439,7 @@ class Api:
 
     def get_waiter_bill(self, waiter_order_id):
         row = self.store.db.execute(
-            "SELECT w.bill_order_id,o.created_at,o.service_type,o.table_name,o.subtotal,o.gst,o.total "
+            "SELECT w.bill_order_id,o.created_at,o.service_type,o.table_name,o.subtotal,o.total "
             "FROM waiter_orders w JOIN orders o ON o.id=w.bill_order_id WHERE w.id=? AND w.status='billed'",
             (int(waiter_order_id),)).fetchone()
         if not row:
@@ -448,9 +447,10 @@ class Api:
         items = as_dicts(self.store.db.execute(
             "SELECT dish_name AS name,unit_price AS price,quantity,line_total FROM order_items WHERE order_id=? ORDER BY id",
             (row["bill_order_id"],)).fetchall())
+        subtotal = round(sum(float(item["line_total"]) for item in items), 2)
         return {"ok": True, "order_id": row["bill_order_id"], "waiter_order_id": int(waiter_order_id),
                 "created_at": row["created_at"], "service": row["service_type"], "table": row["table_name"],
-                "subtotal": row["subtotal"], "gst": row["gst"], "total": row["total"], "items": items}
+                "subtotal": subtotal, "total": subtotal, "items": items}
 
     def update_waiter_order_from_biller(self, order_id, items):
         order = self.store.db.execute("SELECT status FROM waiter_orders WHERE id=?", (int(order_id),)).fetchone()
@@ -468,7 +468,7 @@ class Api:
         with self.store.db:
             self.store.db.execute("DELETE FROM waiter_order_items WHERE waiter_order_id=?", (int(order_id),))
             self.store.db.executemany(
-                "INSERT INTO waiter_order_items(waiter_order_id,dish_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,?,?)",
+                "INSERT INTO waiter_order_items(waiter_order_id,dish_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,0.0,?)",
                 updated)
             self.store.db.execute("UPDATE waiter_orders SET updated_at=? WHERE id=?", (now, int(order_id)))
         return {"ok": True}
@@ -496,11 +496,10 @@ class Api:
                 if not items:
                     return {"ok": False, "error": "This waiter order has no dishes."}
                 subtotal = round(sum(float(i["line_total"]) for i in items), 2)
-                gst = round(subtotal * GST_RATE, 2)
-                total = round(subtotal + gst, 2)
+                total = subtotal
                 cursor = self.store.db.execute(
-                    "INSERT INTO orders(created_at,service_type,table_name,subtotal,gst,total) VALUES(?,?,?,?,?,?)",
-                    (now, "Dine in", order["table_name"], subtotal, gst, total))
+                    "INSERT INTO orders(created_at,service_type,table_name,subtotal,gst,total) VALUES(?,?,?,?,0.0,?)",
+                    (now, "Dine in", order["table_name"], subtotal, total))
                 bill_id = cursor.lastrowid
                 self.store.db.executemany(
                     "INSERT INTO order_items(order_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,?)",
@@ -509,7 +508,7 @@ class Api:
                                       (now, bill_id, int(order_id)))
             return {"ok": True, "order_id": bill_id, "waiter_order_id": int(order_id), "created_at": now,
                     "service": "Dine in", "table": order["table_name"], "waiter": order["waiter_name"],
-                    "subtotal": subtotal, "gst": gst, "total": total,
+                    "subtotal": subtotal, "total": total,
                     "items": [{**i, "dish_id": None} for i in items]}
         except (ValueError, sqlite3.Error) as error:
             return {"ok": False, "error": f"Could not create bill: {error}"}
@@ -756,16 +755,16 @@ class Api:
             subtotal += line_total
         if not cart:
             return {"ok": False, "error": "The selected dishes are no longer available."}
-        subtotal = round(subtotal, 2); gst = round(subtotal * GST_RATE, 2); total = round(subtotal + gst, 2)
+        subtotal = round(subtotal, 2); total = subtotal
         created_at = datetime.now().astimezone().isoformat(timespec="seconds")
         with self.store.db:
-            cursor = self.store.db.execute("INSERT INTO orders(created_at,service_type,table_name,subtotal,gst,total) VALUES(?,?,?,?,?,?)",
-                                           (created_at, service, table_name if service == "Dine in" else "", subtotal, gst, total))
+            cursor = self.store.db.execute("INSERT INTO orders(created_at,service_type,table_name,subtotal,gst,total) VALUES(?,?,?,?,0.0,?)",
+                                           (created_at, service, table_name if service == "Dine in" else "", subtotal, total))
             order_id = cursor.lastrowid
             self.store.db.executemany("INSERT INTO order_items(order_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,?)",
                                       [(order_id, x["name"], x["price"], x["quantity"], x["line_total"]) for x in cart])
         return {"ok": True, "order_id": order_id, "created_at": created_at, "service": service,
-                "table": table_name if service == "Dine in" else "", "subtotal": subtotal, "gst": gst, "total": total, "items": cart}
+                "table": table_name if service == "Dine in" else "", "subtotal": subtotal, "total": total, "items": cart}
 
     def get_report(self, start="", end=""):
         for value in (start, end):
@@ -803,11 +802,11 @@ class Api:
         with path.open("w", newline="", encoding="utf-8-sig") as handle:
             writer = csv.writer(handle)
             writer.writerow(["Sales report", start or "All time", end or "All time"])
-            writer.writerow(["Orders", report["summary"]["orders"], "GST collected", report["summary"]["gst"]])
+            writer.writerow(["Orders", report["summary"]["orders"]])
             writer.writerow([]); writer.writerow(["Dish", "Quantity sold", "Sales"])
             for row in report["sold"]: writer.writerow([row["dish_name"], row["quantity"], row["sales"]])
-            writer.writerow([]); writer.writerow(["Order ID", "Date", "Service", "Table", "Subtotal", "GST", "Total"])
-            for row in report["orders"]: writer.writerow([row["id"], row["created_at"], row["service_type"], row["table_name"], row["subtotal"], row["gst"], row["total"]])
+            writer.writerow([]); writer.writerow(["Order ID", "Date", "Service", "Table", "Total"])
+            for row in report["orders"]: writer.writerow([row["id"], row["created_at"], row["service_type"], row["table_name"], row["total"]])
         return {"ok": True, "path": str(path)}
 
     def export_report_excel(self, start="", end=""):
@@ -836,7 +835,7 @@ class Api:
             orders_sheet = workbook.active
             orders_sheet.title = "Orders"
             orders_sheet.append(["HIGHWAY29 · Order report", f"From {start or 'all time'} to {end or 'all time'}"])
-            orders_sheet.append(["Order #", "Date & time", "Service", "Table", "Items", "Subtotal", "GST", "Total"])
+            orders_sheet.append(["Order #", "Date & time", "Service", "Table", "Items", "Total"])
             for order in report["orders"]:
                 items = as_dicts(self.store.db.execute(
                     "SELECT dish_name,quantity FROM order_items WHERE order_id=? ORDER BY id", (order["id"],)
@@ -844,17 +843,17 @@ class Api:
                 item_summary = ", ".join(f"{item['dish_name']} × {item['quantity']}" for item in items)
                 orders_sheet.append([
                     order["id"], order["created_at"], order["service_type"], order["table_name"],
-                    item_summary, order["subtotal"], order["gst"], order["total"]])
+                    item_summary, order["total"]])
 
             summary = workbook.create_sheet("Summary")
             summary.append(["HIGHWAY29 · Report summary"])
             summary.append(["From", start or "All time"])
             summary.append(["To", end or "All time"])
             summary.append(["Completed orders", report["summary"]["orders"]])
-            summary.append(["GST collected", report["summary"]["gst"]])
+            
             for sheet in workbook.worksheets:
                 sheet.freeze_panes = "A3" if sheet.title == "Orders" else "A2"
-                sheet.auto_filter.ref = f"A2:H{max(2, sheet.max_row)}" if sheet.title == "Orders" else "A1:B5"
+                sheet.auto_filter.ref = f"A2:F{max(2, sheet.max_row)}" if sheet.title == "Orders" else "A1:B5"
                 for cell in sheet[1]:
                     cell.font = Font(bold=True, color="FFFFFF")
                     cell.fill = PatternFill("solid", fgColor="285A43")
