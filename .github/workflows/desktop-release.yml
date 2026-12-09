@@ -9,7 +9,7 @@ on:
       release_tag:
         description: Release tag to create
         required: true
-        default: v1.28.0
+        default: v1.28.1
         type: string
 
 permissions:
@@ -81,7 +81,7 @@ jobs:
           merge-multiple: true
       - uses: softprops/action-gh-release@v2
         with:
-          tag_name: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || 'v1.28.0' }}
+          tag_name: ${{ inputs.release_tag || (github.ref_type == 'tag' && github.ref_name) || 'v1.28.1' }}
           target_commitish: ${{ github.sha }}
           generate_release_notes: true
           fail_on_unmatched_files: true
