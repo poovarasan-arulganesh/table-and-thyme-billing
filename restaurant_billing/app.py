@@ -412,7 +412,7 @@ class Api:
 
     def get_waiter_bill(self, waiter_order_id):
         row = self.store.db.execute(
-            "SELECT w.bill_order_id,o.created_at,o.service_type,o.table_name,o.subtotal,o.gst,o.total "
+            "SELECT w.bill_order_id,o.created_at,o.service_type,o.table_name,o.subtotal,o.total "
             "FROM waiter_orders w JOIN orders o ON o.id=w.bill_order_id WHERE w.id=? AND w.status='billed'",
             (int(waiter_order_id),)).fetchone()
         if not row:
@@ -420,9 +420,10 @@ class Api:
         items = as_dicts(self.store.db.execute(
             "SELECT dish_name AS name,unit_price AS price,quantity,line_total FROM order_items WHERE order_id=? ORDER BY id",
             (row["bill_order_id"],)).fetchall())
+        subtotal = round(sum(float(item["line_total"]) for item in items), 2)
         return {"ok": True, "order_id": row["bill_order_id"], "waiter_order_id": int(waiter_order_id),
                 "created_at": row["created_at"], "service": row["service_type"], "table": row["table_name"],
-                "subtotal": row["subtotal"], "gst": row["gst"], "total": row["total"], "items": items}
+                "subtotal": subtotal, "total": subtotal, "items": items}
 
     def update_waiter_order_from_biller(self, order_id, items):
         order = self.store.db.execute("SELECT status FROM waiter_orders WHERE id=?", (int(order_id),)).fetchone()
@@ -481,7 +482,7 @@ class Api:
                                       (now, bill_id, int(order_id)))
             return {"ok": True, "order_id": bill_id, "waiter_order_id": int(order_id), "created_at": now,
                     "service": "Dine in", "table": order["table_name"], "waiter": order["waiter_name"],
-                    "subtotal": subtotal, "gst": gst, "total": total,
+                    "subtotal": subtotal, "total": total,
                     "items": [{**i, "dish_id": None} for i in items]}
         except (ValueError, sqlite3.Error) as error:
             return {"ok": False, "error": f"Could not create bill: {error}"}
@@ -737,7 +738,7 @@ class Api:
             self.store.db.executemany("INSERT INTO order_items(order_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,?)",
                                       [(order_id, x["name"], x["price"], x["quantity"], x["line_total"]) for x in cart])
         return {"ok": True, "order_id": order_id, "created_at": created_at, "service": service,
-                "table": table_name if service == "Dine in" else "", "subtotal": subtotal, "gst": gst, "total": total, "items": cart}
+                "table": table_name if service == "Dine in" else "", "subtotal": subtotal, "total": total, "items": cart}
 
     def get_report(self, start="", end=""):
         for value in (start, end):
