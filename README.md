@@ -4,18 +4,18 @@ An offline-first restaurant billing app for Windows and macOS. The billing compu
 
 ## Features
 
-- Casual mode with menu search, category filters, photo dish cards, prominent add buttons, quantity controls, order totals, and a 5% GST estimate.
+- Casual mode with menu search, category filters, photo dish cards, prominent add buttons, quantity controls, order totals, and a tax-free order total.
 - Waiter orders for multiple tables, saved to a shared open-order list. Waiters can reopen and edit orders, then send them to the desktop Biller queue. Each send starts a fresh order for the next table.
 - The desktop Biller screen groups orders by waiter. Select a waiter to review prices, add or edit dishes, cancel an individual table order, and mark food ready. The phone list includes Edit order, Delete order, and Print order actions. Print requests from the phone are routed through the desktop billing computer to its selected printer. The current HIGHWAY29 logo is used on every receipt.
 - The desktop Biller screen refreshes its waiter list every 30 seconds. The tablet Waiter route shows only the waiter interface, uses mobile and tablet layouts, displays each dish quantity on its menu button, and disables double-tap zoom.
 - The waiter QR and tablet link appear in the desktop app’s Waiter screen. The mobile/tablet Waiter page hides the QR and link.
 - Dine-in and delivery orders, with the dine-in table selector synchronized with Admin mode.
 - Admin receipt designer with a live sample preview. Drag sections to reorder them, use touch-friendly up/down controls, add or remove standard sections, add custom text, adjust logo width and alignment, and edit address, phone, and footer. Saved layout is stored locally and applied to printed receipts.
-- Direct receipt printing from every order flow. Windows prints to the Admin-selected printer; macOS opens its native print dialog to select a printer. The Admin tax toggle is off by default: when off, printed receipts omit GST lines and use the subtotal as the grand total; when on, the receipt includes GST and the GST-inclusive total. Sales history keeps the saved tax-inclusive order totals.
+- Direct receipt printing from every order flow. Windows prints to the Admin-selected printer; macOS opens its native print dialog to select a printer. Orders use dish prices only; tax is not calculated or printed.
 - The desktop app opens full screen; press F11 to switch to windowed mode, smooth scrolling, and a theme-aware green scrollbar.
 - Admin mode for creating, renaming, and removing categories, dishes, and tables. Menu import/export uses a portable ZIP with menu.json and dish photos in image_source; importing replaces menu categories and dishes while keeping tables and sales history. Dish records include name, price, optional description, and an uploaded photo.
-- Sales reports with a date range or all-time view, completed order count, GST collected, best-selling dishes, and recent orders.
-- Export date filtered order lists and GST summaries to Excel, or save the report as CSV. Resetting sales history deletes completed bills and archived waiter orders while keeping unbilled waiter orders.
+- Sales reports with a date range or all-time view, completed order count, best-selling dishes, and recent orders.
+- Export date-filtered order lists and sales summaries to Excel, or save the report as CSV. Resetting sales history deletes completed bills and archived waiter orders while keeping unbilled waiter orders.
 - Light and dark themes.
 - HIGHWAY29 branding uses the supplied logo in the app, the Windows executable icon, and mobile home-screen icons; the printed receipt logo stays separate.
 - Orders entered on a tablet during a temporary connection loss are kept in that browser and sync when the billing computer is reachable again. Bills can be finalized after reconnecting.
