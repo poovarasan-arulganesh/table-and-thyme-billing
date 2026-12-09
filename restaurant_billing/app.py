@@ -23,7 +23,6 @@ from flask import Flask, jsonify, make_response, redirect, request, send_from_di
 from waitress import create_server
 
 APP_NAME = "HIGHWAY29 Billing"
-GST_RATE = 0.05
 
 
 def resource_root() -> Path:
@@ -129,7 +128,7 @@ class Store:
         if end:
             clauses.append("date(created_at)<=date(?)"); args.append(end)
         where = " WHERE " + " AND ".join(clauses) if clauses else ""
-        summary = self.db.execute("SELECT COUNT(*) AS orders, COALESCE(SUM(subtotal),0) AS sales, COALESCE(SUM(gst),0) AS gst FROM orders" + where, args).fetchone()
+        summary = self.db.execute("SELECT COUNT(*) AS orders, COALESCE(SUM(subtotal),0) AS sales FROM orders" + where, args).fetchone()
         item_clauses, item_args = [], []
         if start:
             item_clauses.append("date(o.created_at)>=date(?)"); item_args.append(start)
@@ -178,7 +177,7 @@ class Api:
             return {"ok": False, "error": "The receipt design contains an invalid section order."}
         if not isinstance(custom, list) or len(custom) > 20:
             return {"ok": False, "error": "The receipt design can contain up to 20 custom text sections."}
-        allowed = {"logo", "contact", "date", "meta", "items", "subtotal", "tax", "grand", "footer"}
+        allowed = {"logo", "contact", "date", "meta", "items", "subtotal", "grand", "footer"}
         custom_ids = set()
         for block in custom:
             if not isinstance(block, dict) or not isinstance(block.get("id"), str) or not re.fullmatch(r"custom_[a-zA-Z0-9_-]{1,32}", block["id"]):
@@ -469,8 +468,8 @@ class Api:
                 if not items:
                     return {"ok": False, "error": "This waiter order has no dishes."}
                 subtotal = round(sum(float(i["line_total"]) for i in items), 2)
-                gst = round(subtotal * GST_RATE, 2)
-                total = round(subtotal + gst, 2)
+                gst = 0.0
+                total = subtotal
                 cursor = self.store.db.execute(
                     "INSERT INTO orders(created_at,service_type,table_name,subtotal,gst,total) VALUES(?,?,?,?,?,?)",
                     (now, "Dine in", order["table_name"], subtotal, gst, total))
@@ -729,7 +728,7 @@ class Api:
             subtotal += line_total
         if not cart:
             return {"ok": False, "error": "The selected dishes are no longer available."}
-        subtotal = round(subtotal, 2); gst = round(subtotal * GST_RATE, 2); total = round(subtotal + gst, 2)
+        subtotal = round(subtotal, 2); gst = 0.0; total = subtotal
         created_at = datetime.now().astimezone().isoformat(timespec="seconds")
         with self.store.db:
             cursor = self.store.db.execute("INSERT INTO orders(created_at,service_type,table_name,subtotal,gst,total) VALUES(?,?,?,?,?,?)",
@@ -776,11 +775,11 @@ class Api:
         with path.open("w", newline="", encoding="utf-8-sig") as handle:
             writer = csv.writer(handle)
             writer.writerow(["Sales report", start or "All time", end or "All time"])
-            writer.writerow(["Orders", report["summary"]["orders"], "GST collected", report["summary"]["gst"]])
+            writer.writerow(["Completed orders", report["summary"]["orders"]])
             writer.writerow([]); writer.writerow(["Dish", "Quantity sold", "Sales"])
             for row in report["sold"]: writer.writerow([row["dish_name"], row["quantity"], row["sales"]])
-            writer.writerow([]); writer.writerow(["Order ID", "Date", "Service", "Table", "Subtotal", "GST", "Total"])
-            for row in report["orders"]: writer.writerow([row["id"], row["created_at"], row["service_type"], row["table_name"], row["subtotal"], row["gst"], row["total"]])
+            writer.writerow([]); writer.writerow(["Order ID", "Date", "Service", "Table", "Total"])
+            for row in report["orders"]: writer.writerow([row["id"], row["created_at"], row["service_type"], row["table_name"], row["total"]])
         return {"ok": True, "path": str(path)}
 
     def export_report_excel(self, start="", end=""):
@@ -809,7 +808,7 @@ class Api:
             orders_sheet = workbook.active
             orders_sheet.title = "Orders"
             orders_sheet.append(["HIGHWAY29 · Order report", f"From {start or 'all time'} to {end or 'all time'}"])
-            orders_sheet.append(["Order #", "Date & time", "Service", "Table", "Items", "Subtotal", "GST", "Total"])
+            orders_sheet.append(["Order #", "Date & time", "Service", "Table", "Items", "Total"])
             for order in report["orders"]:
                 items = as_dicts(self.store.db.execute(
                     "SELECT dish_name,quantity FROM order_items WHERE order_id=? ORDER BY id", (order["id"],)
@@ -817,17 +816,16 @@ class Api:
                 item_summary = ", ".join(f"{item['dish_name']} × {item['quantity']}" for item in items)
                 orders_sheet.append([
                     order["id"], order["created_at"], order["service_type"], order["table_name"],
-                    item_summary, order["subtotal"], order["gst"], order["total"]])
+                    item_summary, order["total"]])
 
             summary = workbook.create_sheet("Summary")
             summary.append(["HIGHWAY29 · Report summary"])
             summary.append(["From", start or "All time"])
             summary.append(["To", end or "All time"])
             summary.append(["Completed orders", report["summary"]["orders"]])
-            summary.append(["GST collected", report["summary"]["gst"]])
             for sheet in workbook.worksheets:
                 sheet.freeze_panes = "A3" if sheet.title == "Orders" else "A2"
-                sheet.auto_filter.ref = f"A2:H{max(2, sheet.max_row)}" if sheet.title == "Orders" else "A1:B5"
+                sheet.auto_filter.ref = f"A2:F{max(2, sheet.max_row)}" if sheet.title == "Orders" else "A1:B4"
                 for cell in sheet[1]:
                     cell.font = Font(bold=True, color="FFFFFF")
                     cell.fill = PatternFill("solid", fgColor="285A43")
@@ -835,10 +833,10 @@ class Api:
                     for cell in sheet[2]:
                         cell.font = Font(bold=True, color="FFFFFF")
                         cell.fill = PatternFill("solid", fgColor="285A43")
-                    for row in sheet.iter_rows(min_row=3, min_col=6, max_col=8):
+                    for row in sheet.iter_rows(min_row=3, min_col=6, max_col=6):
                         for cell in row:
                             cell.number_format = '₹#,##0.00'
-                    for column, width in {"A": 12, "B": 24, "C": 16, "D": 18, "E": 50, "F": 16, "G": 14, "H": 16}.items():
+                    for column, width in {"A": 12, "B": 24, "C": 16, "D": 18, "E": 50, "F": 16}.items():
                         sheet.column_dimensions[column].width = width
                 else:
                     sheet.column_dimensions["A"].width = 24
