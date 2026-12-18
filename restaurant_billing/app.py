@@ -391,7 +391,7 @@ class Api:
                         (table["id"], table["name"], waiter_name, now, now))
                     saved_id = cursor.lastrowid
                 self.store.db.executemany(
-                    "INSERT INTO waiter_order_items(waiter_order_id,dish_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,0.0,?)",
+                    "INSERT INTO waiter_order_items(waiter_order_id,dish_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,?,?)",
                     [(saved_id, x["dish_id"], x["name"], x["price"], x["quantity"], x["line_total"]) for x in normalized])
             return {"ok": True, "order_id": saved_id, "table_id": table["id"], "table_name": table["name"],
                     "waiter_name": waiter_name, "items": normalized, "subtotal": round(subtotal, 2)}
@@ -468,7 +468,7 @@ class Api:
         with self.store.db:
             self.store.db.execute("DELETE FROM waiter_order_items WHERE waiter_order_id=?", (int(order_id),))
             self.store.db.executemany(
-                "INSERT INTO waiter_order_items(waiter_order_id,dish_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,0.0,?)",
+                "INSERT INTO waiter_order_items(waiter_order_id,dish_id,dish_name,unit_price,quantity,line_total) VALUES(?,?,?,?,?,?)",
                 updated)
             self.store.db.execute("UPDATE waiter_orders SET updated_at=? WHERE id=?", (now, int(order_id)))
         return {"ok": True}
