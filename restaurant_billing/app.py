@@ -452,14 +452,31 @@ class Api:
                 "created_at": row["created_at"], "service": row["service_type"], "table": row["table_name"],
                 "subtotal": subtotal, "total": subtotal, "items": items}
 
-    def update_waiter_order_from_biller(self, order_id, items):
+    def update_waiter_order_from_biller(self, order_id, items, expected_items=None):
         order = self.store.db.execute("SELECT status FROM waiter_orders WHERE id=?", (int(order_id),)).fetchone()
-        if not order or order["status"] not in ("sent", "ready"):
+        allowed_statuses = ("sent", "ready") if expected_items is None else ("open", "sent", "ready")
+        if not order or order["status"] not in allowed_statuses:
             return {"ok": False, "error": "This order can no longer be edited."}
+        expected_by_dish = {}
+        if expected_items is not None:
+            current_items = as_dicts(self.store.db.execute(
+                "SELECT dish_id,dish_name AS name,unit_price AS price,quantity,line_total "
+                "FROM waiter_order_items WHERE waiter_order_id=? ORDER BY id", (int(order_id),)
+            ).fetchall())
+            if current_items != expected_items:
+                return {"ok": False, "error": "This order changed elsewhere. Cancel the edit and reopen it."}
+            expected_by_dish = {item["dish_id"]: item for item in current_items}
         updated, now = [], datetime.now().astimezone().isoformat(timespec="seconds")
         for item in items or []:
-            dish = self.store.db.execute("SELECT id,name,price FROM dishes WHERE id=?", (int(item.get("dish_id", 0)),)).fetchone()
+            dish_id = int(item.get("dish_id", 0))
+            dish = self.store.db.execute("SELECT id,name,price FROM dishes WHERE id=?", (dish_id,)).fetchone()
             quantity = int(item.get("quantity", 0))
+            if expected_items is not None:
+                saved = expected_by_dish.get(dish_id)
+                if saved and saved["name"] == item.get("name"):
+                    dish = {"id": dish_id, "name": saved["name"], "price": saved["price"]}
+                elif not dish or dish["name"] != item.get("name") or dish["price"] != item.get("price"):
+                    return {"ok": False, "error": "The menu changed. Reopen Casual mode to refresh the dish."}
             if dish and quantity > 0:
                 line_total = round(float(dish["price"]) * quantity, 2)
                 updated.append((int(order_id), dish["id"], dish["name"], float(dish["price"]), quantity, line_total))
